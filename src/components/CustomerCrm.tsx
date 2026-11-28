@@ -66,6 +66,7 @@ function saleItemsLine(sale: CustomerSale): string {
     .map((item) => {
       const parts = [item.name || item.sku || "Item"];
       if (item.size) parts.push(`size ${item.size}`);
+      if (item.color) parts.push(item.color);
       if (item.qty > 1) parts.push(`× ${item.qty}`);
       return parts.join(" · ");
     })

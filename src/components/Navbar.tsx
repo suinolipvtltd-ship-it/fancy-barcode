@@ -15,6 +15,18 @@ export default async function Navbar() {
             Barcode Generator
           </Link>
           <Link
+            href="/pos"
+            className="text-sm text-gray-600 hover:text-gray-900"
+          >
+            POS
+          </Link>
+          <Link
+            href="/products"
+            className="text-sm text-gray-600 hover:text-gray-900"
+          >
+            Products
+          </Link>
+          <Link
             href="/designer"
             className="text-sm text-gray-600 hover:text-gray-900"
           >

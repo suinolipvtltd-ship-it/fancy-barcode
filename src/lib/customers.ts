@@ -50,6 +50,7 @@ interface SaleRow {
     sku: string | null;
     name: string | null;
     size: string | null;
+    color: string | null;
     qty: number;
     unit_price: string | null;
   }[] | null;
@@ -236,6 +237,7 @@ export async function getCustomer(id: string): Promise<CustomerDetail | null> {
               'sku', si.sku,
               'name', si.product_name,
               'size', si.size,
+              'color', si.color,
               'qty', si.qty,
               'unit_price', si.unit_price
             )
@@ -262,6 +264,7 @@ export async function getCustomer(id: string): Promise<CustomerDetail | null> {
       sku: item.sku,
       name: item.name,
       size: item.size,
+      color: item.color ?? null,
       qty: Number(item.qty) || 1,
       unitPrice: item.unit_price === null ? null : String(item.unit_price),
     })),

@@ -67,6 +67,7 @@ export interface ProductStock {
   sku: string;
   name: string;
   size: string | null;
+  color: string | null;
   price: string | null;
   stockQty: number;
   lowStockThreshold: number;
@@ -89,10 +90,24 @@ export interface CreateSaleRequest {
     name?: string;
     /** Size bought, e.g. "M" or "2-3Y". */
     size?: string | null;
+    /** Colour bought, e.g. "Green" or "Beige". */
+    color?: string | null;
     qty?: number;
     unitPrice?: number;
   }[];
   totalAmount?: number;
+  /**
+   * POS only: how the customer paid ("cash", "upi", "card", "other").
+   * Ignored by the Swipe/Shopify importers.
+   */
+  paymentMethod?: string;
+  /**
+   * POS only: bill breakdown. All amounts are tax-inclusive, so
+   * `totalAmount === subtotal - discount`.
+   */
+  subtotal?: number;
+  discount?: number;
+  taxAmount?: number;
   raw?: unknown;
 }
 
@@ -101,6 +116,7 @@ export interface SaleItemStock {
   sku: string | null;
   name: string | null;
   size: string | null;
+  color: string | null;
   qty: number;
   stockQty: number | null;
   lowStockThreshold: number | null;
@@ -137,6 +153,7 @@ export interface ReminderSaleItem {
   id: string | null;
   name: string | null;
   size: string | null;
+  color: string | null;
   qty: number;
   sku: string | null;
 }
@@ -204,6 +221,7 @@ export interface CustomerSaleItem {
   sku: string | null;
   name: string | null;
   size: string | null;
+  color: string | null;
   qty: number;
   unitPrice: string | null;
 }
@@ -269,7 +287,105 @@ export interface UpdateReminderRequest {
     id?: string | null;
     name?: string | null;
     size?: string | null;
+    color?: string | null;
     sku?: string | null;
     qty?: number;
   }[];
+}
+
+/* -------------------------------------------------------------------------- */
+/* POS                                                                        */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * A product as the POS sees it. Returned by `GET /api/products` and used to
+ * build bill lines.
+ */
+export interface PosProduct {
+  sku: string;
+  /** Printed barcode value; usually equal to the SKU. */
+  barcode: string | null;
+  /** Parent style code shared by size variants. */
+  productCode: string | null;
+  name: string;
+  size: string | null;
+  color: string | null;
+  /** Selling price in rupees, or null when the product has no price set. */
+  price: number | null;
+  /** GST percentage (prices are tax-inclusive). */
+  gstRate: number | null;
+  stockQty: number;
+  lowStockThreshold: number;
+  lowStock: boolean;
+}
+
+/**
+ * A product row on the management page (`/products`), including the
+ * timestamps the POS does not need.
+ */
+export interface AdminProduct {
+  sku: string;
+  barcode: string | null;
+  productCode: string | null;
+  name: string;
+  size: string | null;
+  color: string | null;
+  price: number | null;
+  gstRate: number | null;
+  stockQty: number;
+  lowStockThreshold: number;
+  lowStock: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** One line in the POS bill. */
+export interface PosCartItem {  /** Stable React key (SKU is unique per product). */
+  key: string;
+  sku: string;
+  barcode: string | null;
+  name: string;
+  size: string | null;
+  color: string | null;
+  unitPrice: number;
+  gstRate: number | null;
+  qty: number;
+  /** Stock known at scan time, or null when the SKU is not in inventory. */
+  stockQty: number | null;
+}
+
+/** How the POS customer paid. */
+export type PosPaymentMethod = "cash" | "upi" | "card" | "other";
+
+/** A bill line as printed on the invoice PDF. */
+export interface InvoiceLine {
+  name: string;
+  sku: string | null;
+  size: string | null;
+  color: string | null;
+  qty: number;
+  unitPrice: number;
+  gstRate: number | null;
+  /** HSN/SAC code; printed as "-" when the catalogue has none. */
+  hsn?: string | null;
+}
+
+/** Everything the invoice PDF needs. Amounts are tax-inclusive. */
+export interface InvoiceData {
+  invoiceNumber: string;
+  /** ISO timestamp of the bill. */
+  date: string;
+  customerName: string | null;
+  customerPhone: string | null;
+  lines: InvoiceLine[];
+  subtotal: number;
+  discount: number;
+  /** GST already included in `total`; shown for information only. */
+  taxAmount: number;
+  total: number;
+  paymentMethod: string | null;
+  /** GST place of supply; defaults to the seller's state. */
+  placeOfSupply?: string | null;
+  /** Whether the bill was settled (prints the "Amount Paid" banner). */
+  paid?: boolean;
 }

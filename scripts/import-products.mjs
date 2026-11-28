@@ -5,17 +5,21 @@
  *   node scripts/import-products.mjs sample-products.csv
  *   node scripts/import-products.mjs products.xlsx --threshold 5
  *
- * Recognised columns (case-insensitive, spaces/punctuation ignored):
- *   Product / Name / Product Name  → product name     (required)
- *   SKU / Sku Id / Product Code    → SKU used in the QR (required)
- *   Barcode                        → fallback SKU when there is no SKU column
- *   Unit Price / MRP / Selling Price → MRP
- *   Size                           → size label
- *   Stock / Qty / Quantity         → current stock      (default 0)
- *   Opening Qty / Opening Stock    → current stock      (Swipe export)
+ * Recognised columns (case-insensitive, spaces/punctuation ignored), first
+ * match wins in the order listed:
+ *   Sku Id / SKU / Barcode / Product Code  → barcode value used by the POS
+ *   Barcode                                → optional separate EAN/UPC
+ *   Product Code / Style Code              → parent style shared by variants
+ *   Product / Name / Product Name          → product name     (required)
+ *   Selling Price / Unit Price / MRP       → price            (required)
+ *   Size                                   → size label
+ *   Colour / Color                         → colour label
+ *   GST % / GST / Tax                      → GST percentage
+ *   Quantity / Stock / Opening Qty         → current stock    (default 0)
  *
- * The SKU is what the product QR code must contain (directly or via
- * /p/<sku>), so keep the two in sync.
+ * The variant SKU ("Sku Id") is preferred over the parent "Product Code" so
+ * each size is a separate, scannable product. Barcode falls back to the SKU,
+ * matching what the label generator prints.
  */
 import { readFileSync } from "node:fs";
 import net from "node:net";
@@ -45,11 +49,25 @@ function normalizeHeader(key) {
   return key.trim().toLowerCase().replace(/[^a-z0-9]/g, "");
 }
 
-function pick(row, keys) {
-  const wanted = keys.map(normalizeHeader);
+/**
+ * Returns the first non-empty value whose header matches `aliases`, in alias
+ * order (not column order). This is what makes "Sku Id" win over the parent
+ * "Product Code" when a sheet has both.
+ */
+function pick(row, aliases) {
+  const byNormalized = new Map();
   for (const key of Object.keys(row)) {
     const normalized = normalizeHeader(key);
-    if (wanted.includes(normalized)) return row[key];
+    if (!byNormalized.has(normalized)) byNormalized.set(normalized, key);
+  }
+
+  for (const alias of aliases) {
+    const key = byNormalized.get(normalizeHeader(alias));
+    if (key === undefined) continue;
+    const value = row[key];
+    if (value === undefined || value === null) continue;
+    if (String(value).trim() === "") continue;
+    return value;
   }
   return undefined;
 }
@@ -58,6 +76,13 @@ function toNumber(value) {
   if (value === undefined || value === null || value === "") return null;
   const parsed = Number(String(value).replace(/[^\d.-]/g, ""));
   return Number.isFinite(parsed) ? parsed : null;
+}
+
+/** "GST %" may arrive as "5", "5%", "0.05" or "18.0". */
+function toGstRate(value) {
+  const parsed = toNumber(value);
+  if (parsed === null || parsed < 0) return null;
+  return parsed <= 1 ? parsed * 100 : parsed;
 }
 
 function parseArgs(argv) {
@@ -102,10 +127,11 @@ async function main() {
 
   for (const row of rows) {
     const name = String(
-      pick(row, ["product", "name", "product name", "item name", "item", "title"]) ?? "",
+      pick(row, ["product", "product name", "name", "item name", "item", "title"]) ?? "",
     ).trim();
+    // Variant SKU first: each size gets its own scannable product.
     const rawSku = String(
-      pick(row, ["sku", "sku id", "sku code", "product code", "item code", "barcode"]) ?? "",
+      pick(row, ["sku id", "sku", "sku code", "barcode", "product code", "item code", "code"]) ?? "",
     ).trim();
 
     if (!name || !rawSku) {
@@ -114,26 +140,53 @@ async function main() {
     }
 
     const sku = rawSku.toUpperCase();
-    const price = toNumber(pick(row, ["unit price", "mrp", "selling price", "price", "rate"]));
+    const rawBarcode = String(
+      pick(row, ["barcode", "barcode value", "ean", "upc", "gtin"]) ?? "",
+    ).trim();
+    const barcode = (rawBarcode || rawSku).toUpperCase();
+    const rawProductCode = String(
+      pick(row, ["product code", "productcode", "style code", "style"]) ?? "",
+    ).trim();
+    const productCode = rawProductCode ? rawProductCode.toUpperCase() : null;
+    const price = toNumber(
+      pick(row, ["selling price", "unit price", "mrp", "price", "rate", "amount"]),
+    );
+    const gstRate = toGstRate(pick(row, ["gst %", "gst", "gst rate", "tax", "tax %"]));
     const size = String(pick(row, ["size"]) ?? "").trim() || null;
+    const color = String(pick(row, ["colour", "color", "col"]) ?? "").trim() || null;
     const stock =
       toNumber(
-        pick(row, ["stock", "qty", "quantity", "stock qty", "opening qty", "opening stock"]),
+        pick(row, ["quantity", "qty", "stock", "stock qty", "opening qty", "opening stock"]),
       ) ?? 0;
 
-    await sql`
-      INSERT INTO products (sku, name, size, price, stock_qty, low_stock_threshold)
-      VALUES (${sku}, ${name}, ${size}, ${price}, ${Math.max(0, Math.floor(stock))}, ${threshold})
-      ON CONFLICT (sku) DO UPDATE SET
-        name = EXCLUDED.name,
-        size = COALESCE(EXCLUDED.size, products.size),
-        price = COALESCE(EXCLUDED.price, products.price),
-        stock_qty = EXCLUDED.stock_qty,
-        low_stock_threshold = EXCLUDED.low_stock_threshold,
-        updated_at = NOW()
-    `;
-
-    imported += 1;
+    try {
+      await sql`
+        INSERT INTO products (
+          sku, barcode, product_code, name, size, color, price, gst_rate,
+          stock_qty, low_stock_threshold
+        )
+        VALUES (
+          ${sku}, ${barcode}, ${productCode}, ${name}, ${size}, ${color}, ${price}, ${gstRate},
+          ${Math.max(0, Math.floor(stock))}, ${threshold}
+        )
+        ON CONFLICT (sku) DO UPDATE SET
+          barcode = EXCLUDED.barcode,
+          product_code = COALESCE(EXCLUDED.product_code, products.product_code),
+          name = EXCLUDED.name,
+          size = COALESCE(EXCLUDED.size, products.size),
+          color = COALESCE(EXCLUDED.color, products.color),
+          price = COALESCE(EXCLUDED.price, products.price),
+          gst_rate = COALESCE(EXCLUDED.gst_rate, products.gst_rate),
+          stock_qty = EXCLUDED.stock_qty,
+          low_stock_threshold = EXCLUDED.low_stock_threshold,
+          updated_at = NOW()
+      `;
+      imported += 1;
+    } catch (e) {
+      // Most likely a duplicate barcode — report it and keep importing.
+      console.warn(`Skipped ${sku}: ${e.message || e}`);
+      skipped += 1;
+    }
   }
 
   console.log(`Imported ${imported} product(s), skipped ${skipped}.`);

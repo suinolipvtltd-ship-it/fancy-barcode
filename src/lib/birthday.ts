@@ -13,6 +13,8 @@ export interface ReminderItem {
   name?: string | null;
   /** Size bought, e.g. "M" or "2-3Y". */
   size?: string | null;
+  /** Colour bought, e.g. "Green" or "Beige". */
+  color?: string | null;
   qty?: number | null;
 }
 
@@ -102,6 +104,7 @@ export function buildReminderEvent(input: ReminderInput): ReminderEvent {
         item.name,
         item.sku ? `(${item.sku})` : null,
         item.size ? `Size ${item.size}` : null,
+        item.color ? item.color : null,
       ]
         .filter(Boolean)
         .join(" ");
