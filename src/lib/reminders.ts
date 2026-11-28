@@ -60,6 +60,7 @@ function toReminder(row: ReminderQueryRow): ReminderRecord {
       id: item.id ?? null,
       name: item.name ?? null,
       size: item.size ?? null,
+      color: item.color ?? null,
       qty: Number(item.qty) || 1,
       sku: item.sku ?? null,
     })),
@@ -97,6 +98,7 @@ export async function listReminders({
               'id', si.id,
               'name', si.product_name,
               'size', si.size,
+              'color', si.color,
               'qty', si.qty,
               'sku', si.sku
             )
@@ -173,6 +175,7 @@ export async function getReminder(id: string): Promise<ReminderRecord | null> {
               'id', si.id,
               'name', si.product_name,
               'size', si.size,
+              'color', si.color,
               'qty', si.qty,
               'sku', si.sku
             )
@@ -196,6 +199,7 @@ export async function getReminder(id: string): Promise<ReminderRecord | null> {
 const MAX_ITEMS = 50;
 const MAX_NAME = 255;
 const MAX_SIZE = 32;
+const MAX_COLOR = 32;
 const MAX_SKU = 128;
 
 function text(value: unknown, max: number): string | null {
@@ -257,6 +261,7 @@ export async function updateReminder(
       id: typeof item.id === "string" && item.id ? item.id : null,
       name: text(item.name, MAX_NAME),
       size: text(item.size, MAX_SIZE),
+      color: text(item.color, MAX_COLOR),
       sku: text(item.sku, MAX_SKU),
       qty: qty(item.qty),
     }));
@@ -277,13 +282,13 @@ export async function updateReminder(
         await sql`
           UPDATE sale_items
           SET product_name = ${item.name}, size = ${item.size},
-              sku = ${item.sku}, qty = ${item.qty}
+              color = ${item.color}, sku = ${item.sku}, qty = ${item.qty}
           WHERE id = ${item.id} AND sale_id = ${saleId}
         `;
       } else {
         await sql`
-          INSERT INTO sale_items (sale_id, sku, product_name, size, qty)
-          VALUES (${saleId}, ${item.sku}, ${item.name}, ${item.size}, ${item.qty})
+          INSERT INTO sale_items (sale_id, sku, product_name, size, color, qty)
+          VALUES (${saleId}, ${item.sku}, ${item.name}, ${item.size}, ${item.color}, ${item.qty})
         `;
       }
     }

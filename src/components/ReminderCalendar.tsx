@@ -119,6 +119,7 @@ function itemSummary(reminder: ReminderRecord): string {
     .map((item) => {
       const parts = [item.name || item.sku];
       if (item.size) parts.push(`Size ${item.size}`);
+      if (item.color) parts.push(item.color);
       if (item.qty > 1) parts.push(`× ${item.qty}`);
       return parts.filter(Boolean).join(" · ");
     })
@@ -152,7 +153,7 @@ function whatsappLink(reminder: ReminderRecord): string | null {
 
   const first = reminder.items.find((item) => item.name || item.sku);
   const product = first
-    ? [first.name || first.sku, first.size ? `size ${first.size}` : null]
+    ? [first.name || first.sku, first.size ? `size ${first.size}` : null, first.color]
         .filter(Boolean)
         .join(" ")
     : null;
@@ -195,6 +196,7 @@ interface DraftItem {
   id: string | null;
   name: string;
   size: string;
+  color: string;
   qty: string;
 }
 
@@ -215,9 +217,10 @@ function ReminderEditor({
           id: item.id,
           name: item.name ?? "",
           size: item.size ?? "",
+          color: item.color ?? "",
           qty: String(item.qty),
         }))
-      : [{ id: null, name: "", size: "", qty: "1" }],
+      : [{ id: null, name: "", size: "", color: "", qty: "1" }],
   );
   const [gender, setGender] = useState<ChildGender | "">(reminder.childGender ?? "");
   const [age, setAge] = useState(
@@ -234,13 +237,13 @@ function ReminderEditor({
   }
 
   function addRow() {
-    setItems((prev) => [...prev, { id: null, name: "", size: "", qty: "1" }]);
+    setItems((prev) => [...prev, { id: null, name: "", size: "", color: "", qty: "1" }]);
   }
 
   function removeRow(index: number) {
     setItems((prev) =>
       prev.length === 1
-        ? [{ id: null, name: "", size: "", qty: "1" }]
+        ? [{ id: null, name: "", size: "", color: "", qty: "1" }]
         : prev.filter((_, position) => position !== index),
     );
   }
@@ -262,9 +265,10 @@ function ReminderEditor({
               id: item.id,
               name: item.name.trim() || null,
               size: item.size.trim() || null,
+              color: item.color.trim() || null,
               qty: Number(item.qty) || 1,
             }))
-            .filter((item) => item.id || item.name || item.size),
+            .filter((item) => item.id || item.name || item.size || item.color),
         }),
       });
       const data = await response.json().catch(() => null);
@@ -297,6 +301,12 @@ function ReminderEditor({
                 onChange={(event) => update(index, { size: event.target.value })}
                 placeholder="Size"
                 className="w-20 rounded border border-slate-700 bg-slate-900 px-2 py-1 text-sm text-slate-100 placeholder:text-slate-500"
+              />
+              <input
+                value={item.color}
+                onChange={(event) => update(index, { color: event.target.value })}
+                placeholder="Colour"
+                className="w-24 rounded border border-slate-700 bg-slate-900 px-2 py-1 text-sm text-slate-100 placeholder:text-slate-500"
               />
               <input
                 value={item.qty}

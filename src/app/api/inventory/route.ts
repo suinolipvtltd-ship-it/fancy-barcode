@@ -22,7 +22,7 @@ export async function GET(request: Request) {
   try {
     const sql = getDb();
     const rows = (await sql`
-      SELECT sku, name, size, price, stock_qty, low_stock_threshold, updated_at
+      SELECT sku, name, size, color, price, stock_qty, low_stock_threshold, updated_at
       FROM products
       WHERE sku = ${sku}
       LIMIT 1
@@ -47,6 +47,7 @@ interface UpsertBody {
   sku?: string;
   name?: string;
   size?: string | null;
+  color?: string | null;
   price?: number | string | null;
   stockQty?: number;
   lowStockThreshold?: number;
@@ -102,20 +103,25 @@ export async function POST(request: Request) {
     typeof body.size === "string" && body.size.trim()
       ? body.size.trim().slice(0, 32)
       : null;
+  const color =
+    typeof body.color === "string" && body.color.trim()
+      ? body.color.trim().slice(0, 32)
+      : null;
 
   try {
     const sql = getDb();
     const rows = await sql`
-      INSERT INTO products (sku, name, size, price, stock_qty, low_stock_threshold)
-      VALUES (${sku}, ${name}, ${size}, ${price}, ${stockQty}, ${lowStockThreshold})
+      INSERT INTO products (sku, name, size, color, price, stock_qty, low_stock_threshold)
+      VALUES (${sku}, ${name}, ${size}, ${color}, ${price}, ${stockQty}, ${lowStockThreshold})
       ON CONFLICT (sku) DO UPDATE SET
         name = EXCLUDED.name,
         size = COALESCE(EXCLUDED.size, products.size),
+        color = COALESCE(EXCLUDED.color, products.color),
         price = COALESCE(EXCLUDED.price, products.price),
         stock_qty = EXCLUDED.stock_qty,
         low_stock_threshold = EXCLUDED.low_stock_threshold,
         updated_at = NOW()
-      RETURNING sku, name, size, price, stock_qty, low_stock_threshold, updated_at
+      RETURNING sku, name, size, color, price, stock_qty, low_stock_threshold, updated_at
     `;
 
     return Response.json(toProductStock(rows[0] as ProductRow), { status: 201 });

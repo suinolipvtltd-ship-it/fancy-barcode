@@ -60,6 +60,7 @@ describe("GET /api/inventory", () => {
       sku: "DRS-1024",
       name: "Red Party Dress",
       size: "6",
+      color: null,
       price: "2499.00",
       stockQty: 2,
       lowStockThreshold: 3,

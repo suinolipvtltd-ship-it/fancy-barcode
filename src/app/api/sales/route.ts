@@ -14,6 +14,7 @@ const MAX_ITEMS = 200;
 const MAX_SKU_LENGTH = 128;
 const MAX_NAME_LENGTH = 255;
 const MAX_SIZE_LENGTH = 32;
+const MAX_COLOR_LENGTH = 32;
 const MAX_PHONE_LENGTH = 32;
 
 type Sql = ReturnType<typeof getDb>;
@@ -23,6 +24,11 @@ function clean(value: unknown, max: number): string | null {
   const trimmed = value.trim();
   if (!trimmed) return null;
   return trimmed.slice(0, max);
+}
+
+/** Money/quantity fields are optional; anything non-numeric becomes null. */
+function numberOrNull(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
 
 async function loadStock(sql: Sql, sku: string | null): Promise<SaleItemStock["stockQty"]> {
@@ -87,6 +93,7 @@ export async function POST(request: Request) {
     sku: item.sku ? normalizeSku(item.sku).slice(0, MAX_SKU_LENGTH) : null,
     name: clean(item.name, MAX_NAME_LENGTH),
     size: clean(item.size, MAX_SIZE_LENGTH),
+    color: clean(item.color, MAX_COLOR_LENGTH),
     qty: parseQty(item.qty),
     unitPrice:
       typeof item.unitPrice === "number" && Number.isFinite(item.unitPrice)
@@ -98,6 +105,12 @@ export async function POST(request: Request) {
     typeof body.totalAmount === "number" && Number.isFinite(body.totalAmount)
       ? body.totalAmount
       : null;
+
+  // POS extras — optional, so the Swipe/Shopify importers are unaffected.
+  const paymentMethod = clean(body.paymentMethod, 32);
+  const subtotal = numberOrNull(body.subtotal);
+  const discount = numberOrNull(body.discount);
+  const taxAmount = numberOrNull(body.taxAmount);
 
   const reminder = buildReminderEvent({
     customerName,
@@ -125,6 +138,7 @@ export async function POST(request: Request) {
           sku: item.sku,
           name: item.name,
           size: item.size,
+          color: item.color,
           qty: item.qty,
           stockQty,
           lowStockThreshold: threshold,
@@ -169,11 +183,11 @@ export async function POST(request: Request) {
     const saleRows = await sql`
       INSERT INTO sales (
         source, external_id, customer_id, customer_name, customer_phone,
-        total_amount, sold_at, raw_data
+        total_amount, sold_at, raw_data, payment_method, subtotal, discount, tax_amount
       )
       VALUES (
         ${source}, ${externalId}, ${customerId}, ${customerName}, ${customerPhone},
-        ${totalAmount}, ${soldAt}, ${rawData}
+        ${totalAmount}, ${soldAt}, ${rawData}, ${paymentMethod}, ${subtotal}, ${discount}, ${taxAmount}
       )
       ON CONFLICT (source, external_id) DO NOTHING
       RETURNING id
@@ -193,8 +207,8 @@ export async function POST(request: Request) {
     const itemStocks: SaleItemStock[] = [];
     for (const item of items) {
       await sql`
-        INSERT INTO sale_items (sale_id, sku, product_name, size, qty, unit_price)
-        VALUES (${saleId}, ${item.sku}, ${item.name}, ${item.size}, ${item.qty}, ${item.unitPrice})
+        INSERT INTO sale_items (sale_id, sku, product_name, size, color, qty, unit_price)
+        VALUES (${saleId}, ${item.sku}, ${item.name}, ${item.size}, ${item.color}, ${item.qty}, ${item.unitPrice})
       `;
 
       let stockQty: number | null = null;
@@ -223,6 +237,7 @@ export async function POST(request: Request) {
         sku: item.sku,
         name: item.name,
         size: item.size,
+        color: item.color,
         qty: item.qty,
         stockQty,
         lowStockThreshold: threshold,

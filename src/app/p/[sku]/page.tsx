@@ -31,7 +31,7 @@ export default async function ProductStockPage({
   try {
     const sql = getDb();
     const rows = await sql`
-      SELECT sku, name, size, price, stock_qty, low_stock_threshold, updated_at
+      SELECT sku, name, size, color, price, stock_qty, low_stock_threshold, updated_at
       FROM products
       WHERE sku = ${sku}
       LIMIT 1

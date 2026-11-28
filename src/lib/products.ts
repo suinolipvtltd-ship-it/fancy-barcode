@@ -4,6 +4,7 @@ export interface ProductRow {
   sku: string;
   name: string;
   size: string | null;
+  color: string | null;
   price: string | null;
   stock_qty: number;
   low_stock_threshold: number;
@@ -16,6 +17,7 @@ export function toProductStock(row: ProductRow): ProductStock {
     sku: row.sku,
     name: row.name,
     size: row.size,
+    color: row.color ?? null,
     price: row.price === null ? null : String(row.price),
     stockQty: row.stock_qty,
     lowStockThreshold: row.low_stock_threshold,

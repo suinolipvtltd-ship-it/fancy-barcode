@@ -144,6 +144,9 @@ CREATE INDEX IF NOT EXISTS idx_api_tokens_user ON api_tokens (user_id);
 -- this captures what the customer actually bought.
 ALTER TABLE sale_items ADD COLUMN IF NOT EXISTS size VARCHAR(32);
 
+-- Colour sold for a line item ("Green", "Beige") — the second variant axis.
+ALTER TABLE sale_items ADD COLUMN IF NOT EXISTS color VARCHAR(32);
+
 -- Set when an admin removes a reminder from the app. The row is kept so the
 -- sale history stays intact; the API simply stops returning it.
 ALTER TABLE calendar_events ADD COLUMN IF NOT EXISTS dismissed_at TIMESTAMPTZ;
@@ -197,6 +200,45 @@ CREATE TABLE IF NOT EXISTS customer_children (
   birthday DATE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- ---------------------------------------------------------------------------
+-- POS (point of sale) — barcode lookup, GST and bill metadata.
+-- Safe to re-run.
+-- ---------------------------------------------------------------------------
+
+-- The value printed in the product barcode. Usually the variant SKU
+-- ("Sku Id" in the product sheet), but kept separate so a real EAN/UPC can be
+-- imported later without changing the SKU.
+ALTER TABLE products ADD COLUMN IF NOT EXISTS barcode VARCHAR(128);
+
+-- Parent style code ("Product Code" in the sheet) shared by all size variants.
+ALTER TABLE products ADD COLUMN IF NOT EXISTS product_code VARCHAR(128);
+
+-- Second variant axis. A product's variants are every row that shares the same
+-- `product_code`; `size` and `color` tell the variants apart.
+ALTER TABLE products ADD COLUMN IF NOT EXISTS color VARCHAR(32);
+
+-- GST percentage for the product. Prices are treated as tax-inclusive.
+ALTER TABLE products ADD COLUMN IF NOT EXISTS gst_rate NUMERIC(5, 2);
+
+-- A barcode must resolve to exactly one product, otherwise scanning is
+-- ambiguous. Existing rows have no barcode yet, so this is safe.
+CREATE UNIQUE INDEX IF NOT EXISTS idx_products_barcode
+  ON products (barcode) WHERE barcode IS NOT NULL;
+
+CREATE INDEX IF NOT EXISTS idx_products_product_code
+  ON products (product_code);
+
+-- Variant lookup: all colours/sizes that belong to one parent style.
+CREATE INDEX IF NOT EXISTS idx_products_product_code_color
+  ON products (product_code, color);
+
+-- Bill breakdown captured by the POS. `sales.total_amount` stays the amount
+-- actually charged (tax-inclusive, after discount).
+ALTER TABLE sales ADD COLUMN IF NOT EXISTS payment_method VARCHAR(32);
+ALTER TABLE sales ADD COLUMN IF NOT EXISTS subtotal NUMERIC(12, 2);
+ALTER TABLE sales ADD COLUMN IF NOT EXISTS discount NUMERIC(12, 2);
+ALTER TABLE sales ADD COLUMN IF NOT EXISTS tax_amount NUMERIC(12, 2);
 
 CREATE INDEX IF NOT EXISTS idx_customer_children_customer
   ON customer_children (customer_id);
